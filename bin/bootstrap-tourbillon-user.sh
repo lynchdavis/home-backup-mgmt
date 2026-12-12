@@ -98,6 +98,25 @@ usermod -p "$HASH" "$USER_NAME"
 passwd -u "$USER_NAME" >/dev/null 2>&1 || true
 echo "→ password set (128-bit random, hashed via openssl, bypasses PAM)"
 
+# ---- 2b. SELinux (RHEL/Fedora): label ~tourbillon/.ssh for sshd -------------
+# The home is under /var/lib, so .ssh would inherit var_lib_t and an
+# enforcing sshd refuses to read authorized_keys — key auth silently fails
+# and falls back to password. Register the path as ssh_home_t; ssh-copy-id
+# runs restorecon on the target after writing the key, which applies it.
+if command -v selinuxenabled >/dev/null 2>&1 && selinuxenabled; then
+    if command -v semanage >/dev/null 2>&1; then
+        semanage fcontext -a -t ssh_home_t "${HOME_DIR}/\.ssh(/.*)?" 2>/dev/null \
+            || semanage fcontext -m -t ssh_home_t "${HOME_DIR}/\.ssh(/.*)?"
+        install -d -m 700 -o "$USER_NAME" -g "$USER_NAME" "${HOME_DIR}/.ssh"
+        restorecon -R "${HOME_DIR}/.ssh"
+        echo "→ SELinux: ${HOME_DIR}/.ssh labeled ssh_home_t"
+    else
+        echo "  WARNING: SELinux is enabled but semanage is missing" >&2
+        echo "  (dnf install policycoreutils-python-utils, then re-run)." >&2
+        echo "  Without it, key auth for $USER_NAME will fail." >&2
+    fi
+fi
+
 # ---- 3. Sudoers drop-in (narrow NOPASSWD) -----------------------------------
 SUDOERS_TMP="$(mktemp)"
 trap 'rm -f "$SUDOERS_TMP"' EXIT

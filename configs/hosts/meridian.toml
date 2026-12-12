@@ -1,0 +1,39 @@
+# meridian — RHEL workstation on the LAN (Ryzen + RTX 5060 16GB, local LLM
+# tooling). Dual-boots Windows; only the Linux side is backed up. While it's
+# booted into Windows the SSH probe just finds it "down" and the sync is
+# skipped, same as any offline host.
+#
+# Bootstrap (one-time per host):
+#   1. On the TARGET, as root:  sudo bash bootstrap-tourbillon-user.sh
+#      Creates the `tourbillon` user, installs sudoers, adds the SELinux
+#      label rule for /var/lib/tourbillon/.ssh, prints the one-time
+#      bootstrap password.
+#   2. On KODIAK:                bin/bootstrap-from-kodiak.sh meridian 192.168.1.71
+#      Generates per-host keypair under ~tourbillon/.ssh/, runs
+#      ssh-copy-id (paste the password from step 1 once), verifies
+#      key auth, locks the target's tourbillon password.
+
+# Static address while booted into Linux (moved from .122, 2026-12-11).
+host = "192.168.1.71"
+
+# Mirror /home + /etc — linux is rebuildable from a fresh install;
+# /etc retains the host-specific drift worth keeping; everything
+# else (/usr, /opt, /var) is package-managed.
+paths = ["/home", "/etc"]
+
+# LLM model weights: large and re-downloadable, so kept off kodiak and out
+# of iDrive. Unanchored, so they match under any user's home. An
+# Ollama running as a system service keeps its models in
+# /usr/share/ollama, which is outside `paths` anyway.
+extra_excludes = [
+    ".cache/huggingface/",
+    ".ollama/models/",
+    ".cache/lm-studio/",
+    ".lmstudio/models/",
+    ".cache/llama.cpp/",
+    ".cache/torch/",
+    ".cache/vllm/",
+]
+
+# schedule_when_up, ssh_user, target_dataset, excludes_file, ssh_key
+# inherited from configs/hosts/defaults.toml.
