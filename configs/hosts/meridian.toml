@@ -37,6 +37,8 @@ extra_excludes = [
     # llama-2 GGUF in ~/models/).
     "/ldavis/models/",
     "*.gguf",
+    # Vendor CUDA runfile installers (~4 GB each, re-downloadable).
+    "cuda_*_linux.run",
 ]
 
 # schedule_when_up, ssh_user, target_dataset, excludes_file, ssh_key
