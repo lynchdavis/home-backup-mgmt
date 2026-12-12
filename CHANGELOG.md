@@ -30,6 +30,27 @@ Most-recent first.
   - The step needs `semanage` (`policycoreutils-python-utils`); the
     script warns if it's missing.
 - **`/etc/hosts` on kodiak (not packaged):** added `192.168.1.71 meridian`.
+- **More meridian excludes after the first sync.** That sync carried 8.0 GB,
+  most of it re-downloadable. Added `/ldavis/models/`, `*.gguf` and
+  `cuda_*_linux.run`.
+  - The backup doesn't delete files from kodiak's copy just because they're
+    newly excluded, so the 3.9 GB llama-2 GGUF and the 4.1 GB CUDA installer
+    were removed from the mirror by hand. No snapshots existed yet.
+  - meridian's dataset went from 8.4 GB to 561 MB.
+
+### `dump-saratoga-config.py` drops run state, no release
+
+- **The task dumps keep only the settings.** `replication-tasks.json` and
+  `snapshot-tasks.json` no longer carry `state` or `job`, at the top level
+  or in the snapshot tasks a replication task embeds.
+  - Those fields hold last-run times, last snapshot names and job log
+    excerpts. Every dump changed them, so the files showed a diff even when
+    no setting had changed, and they don't help re-create the tasks.
+- **Re-dumped from saratoga.** With run state removed from both sides, the
+  settings match the previous commit exactly, so nothing changed on
+  saratoga since September.
+- **`PLAYBOOK.md`** now describes the two files as task definitions rather
+  than live state.
 
 ## 2026-11-26 (1)
 

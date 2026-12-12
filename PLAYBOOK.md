@@ -517,8 +517,8 @@ README.md                    overview
 PLAYBOOK.md                  this file
 SARATOGA_RESTORE.md          restore scenarios + commands
 configs/
-  replication-tasks.json     live state, refreshed by dump script
-  snapshot-tasks.json        live state
+  replication-tasks.json     task definitions (no run state), refreshed by dump script
+  snapshot-tasks.json        task definitions (no run state)
   ssh-connections.json       live state
   ssh-keypairs.sanitized.json   live state (private keys redacted)
   templates/

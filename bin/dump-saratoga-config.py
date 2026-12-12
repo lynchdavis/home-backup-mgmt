@@ -55,6 +55,25 @@ def _json_default(obj):
     raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
 
 
+# Run-time fields TrueNAS returns alongside the task definitions: last-run
+# time, last snapshot, the most recent job's log excerpt. They change on
+# every run, so keeping them made every dump a diff even when no setting
+# had changed — and they're useless for re-creating the tasks.
+RUNTIME_KEYS = ("state", "job")
+
+
+def strip_runtime(tasks: list) -> list:
+    """Drop RUNTIME_KEYS from each task, and from the periodic snapshot
+    tasks a replication task embeds."""
+    for task in tasks:
+        for key in RUNTIME_KEYS:
+            task.pop(key, None)
+        for snap in task.get("periodic_snapshot_tasks", []):
+            for key in RUNTIME_KEYS:
+                snap.pop(key, None)
+    return tasks
+
+
 def dump_json(path: Path, data) -> None:
     path.write_text(json.dumps(data, indent=2, default=_json_default))
 
@@ -77,10 +96,10 @@ def main() -> int:
             return 1
 
         print("==> replication tasks")
-        dump_json(CONFIGS / "replication-tasks.json", c.call("replication.query"))
+        dump_json(CONFIGS / "replication-tasks.json", strip_runtime(c.call("replication.query")))
 
         print("==> snapshot tasks")
-        dump_json(CONFIGS / "snapshot-tasks.json", c.call("pool.snapshottask.query"))
+        dump_json(CONFIGS / "snapshot-tasks.json", strip_runtime(c.call("pool.snapshottask.query")))
 
         print("==> SSH connections")
         ssh_connections = c.call(
