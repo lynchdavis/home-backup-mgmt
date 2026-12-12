@@ -33,6 +33,10 @@ extra_excludes = [
     ".cache/llama.cpp/",
     ".cache/torch/",
     ".cache/vllm/",
+    # Hand-downloaded weights (first sync, 2026-12-11, carried a 3.9 GB
+    # llama-2 GGUF in ~/models/).
+    "/ldavis/models/",
+    "*.gguf",
 ]
 
 # schedule_when_up, ssh_user, target_dataset, excludes_file, ssh_key
