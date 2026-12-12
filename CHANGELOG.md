@@ -6,6 +6,31 @@ how-to lives in `PLAYBOOK.md`.
 
 Most-recent first.
 
+## 2026-12-11 (1)
+
+### Added `meridian` (RHEL, 192.168.1.71), no release
+
+- **`configs/hosts/meridian.toml`:** a new RHEL workstation (Ryzen,
+  RTX 5060 16GB, local LLM tooling). It backs up `/home` and `/etc`.
+  - Its address is static while it's booted into Linux; it moved from
+    `.122`.
+  - It dual-boots Windows. Only the Linux side is backed up, and while
+    it's in Windows the probe reads it as offline and skips the sync.
+  - `extra_excludes` keeps model weights out of kodiak and iDrive:
+    `.cache/huggingface/`, `.ollama/models/`, the LM Studio caches,
+    `.cache/llama.cpp/`, `.cache/torch/` and `.cache/vllm/`.
+  - Bootstrap and first sync are still pending.
+- **`bin/bootstrap-tourbillon-user.sh` handles SELinux.** When SELinux is
+  enabled, the script registers `/var/lib/tourbillon/.ssh` as
+  `ssh_home_t`.
+  - Without the label, `.ssh` inherits `var_lib_t` and an enforcing sshd
+    won't read `authorized_keys`, so key auth fails.
+  - `ssh-copy-id` runs `restorecon` after writing the key, which applies
+    the label.
+  - The step needs `semanage` (`policycoreutils-python-utils`); the
+    script warns if it's missing.
+- **`/etc/hosts` on kodiak (not packaged):** added `192.168.1.71 meridian`.
+
 ## 2026-11-26 (1)
 
 ### Post-migration cleanup (ADR-012), no release
