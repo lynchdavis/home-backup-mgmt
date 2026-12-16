@@ -9,13 +9,14 @@
   <p class="empty">no manual snapshots yet</p>
 {% else %}
   <table>
-    <thead><tr><th>Host</th><th>Label</th><th>Created</th><th>Space held</th><th></th></tr></thead>
+    <thead><tr><th>Host</th><th>Label</th><th>Created</th><th>Size</th><th>Space held</th><th></th></tr></thead>
     <tbody>
       {% for r in rows %}
       <tr>
         <td>{{ r.host }}</td>
         <td title="{{ r.full_name }}">{{ r.label or '—' }}</td>
         <td title="{{ r.created_at }}">{{ r.created_at | iso_age }} ago</td>
+        <td title="data the snapshot captures (shared with the live mirror, so not extra disk)">{{ r.referenced_bytes | bytes }}</td>
         <td title="space freed if deleted (grows as the live mirror diverges)">{{ r.used_bytes | bytes }}</td>
         <td>
           <button class="danger small" hx-post="/api/hosts/{{ r.host }}/snapshots/{{ r.snapshot }}/delete"

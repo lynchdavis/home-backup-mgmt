@@ -2991,7 +2991,8 @@ def cmd_hosts_snapshots(args: argparse.Namespace) -> int:
     if not rows:
         print("(no manual snapshots)")
     for r in rows:
-        print(f"  {r['full_name']:<70} {format_size(r['used_bytes']):>9} used")
+        print(f"  {r['full_name']:<70} {format_size(r['referenced_bytes']):>9} size"
+              f"  {format_size(r['used_bytes']):>9} held")
     return 0
 
 

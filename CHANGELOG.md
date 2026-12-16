@@ -6,6 +6,22 @@ how-to lives in `PLAYBOOK.md`.
 
 Most-recent first.
 
+## 2026-12-16 (1)
+
+### Manual snapshots show their size, no release
+
+- **Dashboard, Manual snapshots panel:** a new **Size** column before
+  "Space held" shows the snapshot's ZFS `referenced` value, which is how
+  much data it captures.
+  - "Space held" (`used`) is only what deleting the snapshot would free.
+    It's 0 B right after "Back up now", because every block is still
+    shared with the live mirror. On its own that read like the backup
+    was empty.
+  - The API already returned `referenced_bytes`; only the template
+    changed.
+- **`tourbillon hosts snapshots`** prints both values: `<size> size
+  <held> held`.
+
 ## 2026-12-11 (1)
 
 ### Added `meridian` (RHEL, 192.168.1.71), no release
