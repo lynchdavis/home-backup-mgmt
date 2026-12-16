@@ -8,7 +8,7 @@ Most-recent first.
 
 ## 2026-12-16 (1)
 
-### Manual snapshots show their size, no release
+### v0.7.2: manual snapshots show their size
 
 - **Dashboard, Manual snapshots panel:** a new **Size** column before
   "Space held" shows the snapshot's ZFS `referenced` value, which is how
@@ -21,6 +21,8 @@ Most-recent first.
     changed.
 - **`tourbillon hosts snapshots`** prints both values: `<size> size
   <held> held`.
+- The release also packages the 2026-12-11 changes to
+  `bin/bootstrap-tourbillon-user.sh` and `bin/dump-saratoga-config.py`.
 
 ## 2026-12-11 (1)
 
