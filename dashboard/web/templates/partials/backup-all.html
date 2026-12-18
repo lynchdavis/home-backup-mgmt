@@ -1,0 +1,19 @@
+<h2>Back up everything</h2>
+<p class="summary">Runs what the scheduled job would run if every host and
+  repo were due: a full sync of every host plus all repo mirrors, right now.
+  No snapshots are pinned (use <strong>Back up now</strong> on a host for
+  that). Offline hosts are skipped, same as the schedule. You're mailed
+  only if something fails. Progress shows in the Hosts table and under
+  Repo mirrors.</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<form class="inline-form" hx-post="/api/backup-all"
+      hx-target="#backup-all-panel" hx-swap="innerHTML"
+      hx-confirm="Sync every host and all repo mirrors now? (no snapshots pinned)">
+  <button type="submit">Back up everything now</button>
+</form>
+{% if result %}
+  <p class="cell-note">
+    {{ result.queued }} queued{% if result.already_active %}, {{ result.already_active }} already in progress{% endif %}
+    — {{ result.hosts | length }} host{{ 's' if result.hosts | length != 1 }} + all repos.
+  </p>
+{% endif %}

@@ -142,6 +142,14 @@ def request_host_backup(name: str, label: str) -> dict:
     return data
 
 
+def request_backup_all() -> dict:
+    """Queue a forced sync of every host (no snapshot) plus all repos --
+    `tourbillon requests all`. Already-active requests are left alone."""
+    data = json.loads(_run_cli("requests", "all", "--json"))
+    _cache.pop("hosts status", None)
+    return data
+
+
 def request_repos_sync(slug: str | None) -> dict:
     args = ["repos", "request", "--json"] + (["--name", slug] if slug else [])
     return json.loads(_run_cli(*args))

@@ -1,6 +1,7 @@
 {# Repo "Sync now" block (ADR-010) -- polls itself while a request is active. #}
 <div id="repo-sync"
-     {% if active %}hx-get="/partials/repo-sync" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+     hx-get="/partials/repo-sync" hx-swap="outerHTML"
+     hx-trigger="{{ 'every 3s' if active else 'backups-queued from:body' }}">
   {% if error %}<p class="error">{{ error }}</p>{% endif %}
   {% if active %}
     <p><span class="badge info">{{ st.status }}</span>

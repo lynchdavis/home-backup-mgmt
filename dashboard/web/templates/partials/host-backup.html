@@ -5,7 +5,7 @@
   {% if error %}<p class="error">{{ error }}</p>{% endif %}
   {% if active %}
     <span class="badge info">{{ st.status }}</span>
-    <span class="cell-note">{{ st.message or '' }}{% if st.label %} · {{ st.label }}{% endif %}</span>
+    <span class="cell-note">{{ st.message or '' }}{% if st.snapshot == false %} · no snapshot{% elif st.label %} · {{ st.label }}{% endif %}</span>
   {% else %}
     <form class="inline-form" hx-post="/api/hosts/{{ name }}/backup"
           hx-target="#backup-{{ name }}" hx-swap="outerHTML"

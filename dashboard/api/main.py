@@ -310,6 +310,27 @@ def api_delete_snapshot(request: Request, name: str, snapshot: str):
     })
 
 
+@app.get("/partials/backup-all")
+def partial_backup_all(request: Request):
+    if not _page_authenticated(request):
+        return RedirectResponse(url="/login", status_code=303)
+    return templates.TemplateResponse(request, "partials/backup-all.html", {})
+
+
+@app.post("/api/backup-all")
+def api_backup_all(request: Request):
+    if not _page_authenticated(request):
+        return JSONResponse({"error": "not authenticated"}, status_code=401)
+    try:
+        result = tb.request_backup_all()
+    except tb.TourbillonError as e:
+        return templates.TemplateResponse(request, "partials/backup-all.html", {"error": str(e)})
+    resp = templates.TemplateResponse(request, "partials/backup-all.html", {"result": result})
+    # Hosts table and repo-sync block re-render so their cells start polling.
+    resp.headers["HX-Trigger"] = "backups-queued"
+    return resp
+
+
 def _render_repo_sync(request: Request, st, error=None):
     slugs = [r["slug"] for r in (_fetch(tb.get_repos)[0] or [])]
     return templates.TemplateResponse(request, "partials/repo-sync.html", {

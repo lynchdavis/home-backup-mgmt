@@ -6,8 +6,13 @@
     <p class="subtitle">signed in — changes here take effect immediately</p>
   </header>
 
+  <section class="panel" id="backup-all-panel"
+           hx-get="/partials/backup-all" hx-trigger="load" hx-swap="innerHTML">
+    <p class="loading">Loading…</p>
+  </section>
+
   <section class="panel" id="config-hosts-panel"
-           hx-get="/partials/config-hosts" hx-trigger="load" hx-swap="innerHTML">
+           hx-get="/partials/config-hosts" hx-trigger="load, backups-queued from:body" hx-swap="innerHTML">
     <p class="loading">Loading…</p>
   </section>
 

@@ -6,6 +6,32 @@ how-to lives in `PLAYBOOK.md`.
 
 Most-recent first.
 
+## 2026-12-17 (1)
+
+### v0.8.0: dashboard "Back up everything now"
+
+- **`/config` → Back up everything** (auth-gated, new panel at the top):
+  one button queues what the scheduled job would run if every host and
+  repo were due at once. That means a forced sync of every configured host
+  plus all repo mirrors.
+  - **No snapshots are pinned.** Pinning stays a per-host decision made
+    with **Back up now**.
+  - Offline hosts come back `unreachable` and don't alert, same as cron.
+    Mail goes out only on failure, through the existing
+    `tourbillon-requests.service` wrapper.
+  - Progress shows where it already did: in each host's "Back up now"
+    cell (marked "no snapshot") and in the Repo mirrors "Sync now" block.
+    Both reload when the button is pressed, so they start polling.
+  - Requests already queued or running are left alone and counted as
+    "already in progress".
+- **New CLI: `tourbillon requests all [--json]`.** The button calls this.
+- **Host requests carry a `snapshot` flag.** `hosts request` still pins
+  by default; `requests all` queues `snapshot: false`.
+  - If a pinned "Back up now" arrives while an unpinned run for that host
+    is queued or syncing, the active run is upgraded in place.
+  - The runner reads snapshot/label back from the status file after the
+    sync, so the pin happens without a second sync.
+
 ## 2026-12-16 (1)
 
 ### v0.7.2: manual snapshots show their size
