@@ -6,6 +6,19 @@ how-to lives in `PLAYBOOK.md`.
 
 Most-recent first.
 
+## 2026-12-22 (2)
+
+### v0.8.2: re-pin truenas_api_client to TS-25.10.10; drop SARATOGA_API_URL
+
+- **`bin/requirements.txt`: `TS-25.10.3.1` → `TS-25.10.10`.** saratoga
+  runs 25.10.7 with 25.10.10 pending. The client diff between the two tags
+  is one connection close-race fix; auth is unchanged. Verified on
+  25.10.7: CLI, dump (byte-identical), `tourbillon status`, restructure
+  dry run.
+- **`SARATOGA_API_URL` removed.** v0.8.1 stopped reading it. The line is
+  deleted from `~ldavis/.config/saratoga/env` and
+  `~tourbillon/.config/saratoga/env` (ops change, outside the repo).
+
 ## 2026-12-22 (1)
 
 ### v0.8.1: every saratoga API caller moved off REST (closes GAPS.md §4.4)

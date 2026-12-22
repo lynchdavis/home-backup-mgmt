@@ -1,7 +1,8 @@
-# truenas_api_client isn't on PyPI -- installed from GitHub, pinned to the
-# tag matching saratoga's current TrueNAS SCALE version (25.10.3.1). When
-# saratoga is upgraded, re-pin this to the matching TS-<version> tag --
-# the client's auth flow changed materially between this version and
-# master (SCRAM/PLAIN split for TrueNAS 26+; see
-# bin/dump-saratoga-config.py's module docstring).
-git+https://github.com/truenas/api_client.git@TS-25.10.3.1
+# truenas_api_client isn't on PyPI -- installed from GitHub, pinned to a
+# TS-<version> tag in saratoga's TrueNAS release line. Re-pinned
+# 2026-12-22 from TS-25.10.3.1 to TS-25.10.10: saratoga ran 25.10.7 with
+# 25.10.10 pending, and the client diff between those tags is one
+# close-race fix (no auth change). Re-pin when saratoga changes release
+# line; the 26.x client changes auth (SCRAM/PLAIN split), and that call
+# lives in bin/saratoga_api.py's login().
+git+https://github.com/truenas/api_client.git@TS-25.10.10

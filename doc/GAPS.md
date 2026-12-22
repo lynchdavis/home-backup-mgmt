@@ -568,8 +568,9 @@ What replaced them:
 
 **Still to do at the 26.04 upgrade itself:** re-pin `bin/requirements.txt`
 to the matching `TS-` tag and update `saratoga_api.login()` for the
-SCRAM/PLAIN call shape. The `SARATOGA_API_URL=` line in both
-`~/.config/saratoga/env` files is now unused and can be deleted.
+SCRAM/PLAIN call shape. (Same day: the client was re-pinned to
+`TS-25.10.10`, and the unused `SARATOGA_API_URL=` line was removed from
+both `~/.config/saratoga/env` files.)
 
 ---
 

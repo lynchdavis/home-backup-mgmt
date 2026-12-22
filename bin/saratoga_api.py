@@ -24,11 +24,10 @@ that read REST output need no change.
 Env:
   TRUENAS_API_TOKEN   required; source ~/.config/saratoga/env
   SARATOGA_WS_URI     optional; default wss://192.168.0.60/api/current
-                      (the private 10 GbE link). SARATOGA_API_URL, the old
-                      REST URL, is ignored.
+                      (the private 10 GbE link)
 
-Auth: the client is pinned to TS-25.10.3.1 (bin/requirements.txt). That
-version predates the SCRAM/PLAIN split of TrueNAS 26+, so login is the
+Auth: the client is pinned to a TS-25.10.x tag (bin/requirements.txt). That
+line predates the SCRAM/PLAIN split of TrueNAS 26+, so login is the
 one-argument auth.login_with_api_key(key). At the 26.04 upgrade, re-pin the
 client and update login() below. It's the only place that needs to change.
 """
