@@ -1595,18 +1595,26 @@ def now_local_str() -> str:
 
 def saratoga_replication_summary() -> dict:
     """Returns {'ok': True, 'tasks': [...]} or {'ok': False, 'error': '...'}."""
-    token = os.environ.get("TRUENAS_API_TOKEN")
-    api_url = os.environ.get("SARATOGA_API_URL")
-    if not token or not api_url:
+    # JSON-RPC over WebSocket via bin/saratoga-api, not REST (removed in
+    # TrueNAS 26.04, GAPS.md §4.4). This file runs under system python3,
+    # which lacks truenas_api_client, hence the subprocess. Output keeps the
+    # REST shape ({"$date": ms} datetimes), so the parsing below is unchanged.
+    if not os.environ.get("TRUENAS_API_TOKEN"):
         return {"ok": False, "error": "saratoga env not loaded (source ~/.config/saratoga/env)"}
     try:
-        data = http_get_json(
-            f"{api_url}/replication",
-            {"Authorization": f"Bearer {token}"},
-            insecure=True,   # TrueNAS uses a self-signed cert
+        proc = subprocess.run(
+            [str(REPO_ROOT / "bin" / "saratoga-api"), "--timeout", "15", "replication.query"],
+            capture_output=True, text=True, timeout=30,
         )
     except Exception as e:
         return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+    if proc.returncode != 0:
+        err = (proc.stderr.strip().splitlines() or [f"exit {proc.returncode}"])[-1]
+        return {"ok": False, "error": err}
+    try:
+        data = json.loads(proc.stdout)
+    except json.JSONDecodeError as e:
+        return {"ok": False, "error": f"bad saratoga-api output: {e}"}
 
     tasks = []
     for t in data:

@@ -492,7 +492,7 @@ Closed today. msmtp + gmail SMTP forwarder set up; tested end-to-end from both l
 
 ---
 
-### 4.4 Saratoga REST API deprecated — `dump-saratoga-config` migrated; `apply-media-tasks.sh` deliberately deferred
+### 4.4 Saratoga REST API deprecated — CLOSED 2026-12-22 (every caller on JSON-RPC/WebSocket)
 
 Surfaced 2026-09-19 via a saratoga UI notification: the deprecated TrueNAS REST API was used to authenticate once in the prior 24h from `192.168.0.61` (kodiak's private 10GbE IP) — that's our own tooling, not an external caller. TrueNAS is removing the REST API in **26.04** in favor of JSON-RPC 2.0 over WebSocket.
 
@@ -525,21 +525,51 @@ actual TrueNAS version). Notes for whoever touches this next:
   form — the script's own shebang's system python3 does **not** have the
   dependency installed.
 
-**`bin/apply-media-tasks.sh` — deliberately deferred, not forgotten.**
-Unlike the read-only, periodically-rerun `dump-saratoga-config`, this is a
-one-shot, **non-idempotent** script that *creates* replication/snapshot
-tasks — re-running it (even to test a migrated version) would create
-duplicate tasks on live saratoga config. It already did its one job (the
-media task it creates exists and runs). Porting it blind, with no safe way
-to test the write path without side effects, isn't worth doing before
-there's an actual reason to (a new task following this same pattern, or
-the 26.04 upgrade actually being scheduled) — at which point it should be
-ported using the same `truenas_api_client` approach, tested against
-whatever new task is actually being created.
+**Update 2026-12-22: closed. Every caller now uses JSON-RPC over WebSocket.**
+The 2026-09 entry here treated the gap as closed except for
+`apply-media-tasks.sh`. A full sweep found two more REST callers it had
+missed:
 
-**Queued?** `dump-saratoga-config`: done 2026-09-24. `apply-media-tasks.sh`:
-not started, deliberately — before any saratoga upgrade to 26.04, or when
-a new task needs creating, whichever comes first.
+- **`bin/tourbillon`'s `saratoga_replication_summary()`.** This was the one
+  that mattered. It backs `tourbillon status` and the dashboard, which calls
+  `status --json` on every refresh. So it was the recurring REST login,
+  most likely the source of the original "deprecated REST API used from
+  192.168.0.61" notice, and it would have broken the dashboard's saratoga
+  panel on 26.04.
+- `bin/restructure-snapshot-naming.sh`, a second one-shot script (applied
+  2026-05-25).
+
+The PLAYBOOK and CREDENTIALS recipes were also still curl/REST.
+
+What replaced them:
+
+- `bin/saratoga_api.py` is the one connect/login path, so the 26.04 auth
+  change happens in a single `login()` function. `bin/saratoga-api` is its
+  CLI wrapper, run under `bin/.venv`, and the stand-in for every
+  ad-hoc curl recipe (`bin/saratoga-api replication.run 2`). Its output
+  keeps REST's `{"$date": ms}` datetimes, so callers' parsing didn't
+  change.
+- `tourbillon` runs under system python3, which lacks the library, so it
+  calls `bin/saratoga-api replication.query` as a subprocess. Verified
+  live, plus the no-token and unreachable-host errors.
+- `dump-saratoga-config.py` uses the shared `connect()`. Verified live:
+  the dump is byte-identical to the committed configs.
+- `apply-media-tasks.py` and `restructure-snapshot-naming.py` (the `.sh`
+  versions are removed) are now **dry run by default**, with `--apply` to
+  write. apply-media also **refuses if the tasks already exist**, which
+  removes the duplicate-task hazard that blocked porting it. Live runs on
+  2026-12-22 refused and found nothing to change, as expected. All method
+  names used were confirmed in `core.get_methods`. The write paths were
+  tested against a fake client only, because creating real tasks would
+  change live config.
+- `configs/templates/snapshot-task-media.json` now uses
+  `auto-media-%Y-%m-%d_%H-%M`. The old `auto-%Y…` value would have
+  recreated the naming collision that the restructure fixed.
+
+**Still to do at the 26.04 upgrade itself:** re-pin `bin/requirements.txt`
+to the matching `TS-` tag and update `saratoga_api.login()` for the
+SCRAM/PLAIN call shape. The `SARATOGA_API_URL=` line in both
+`~/.config/saratoga/env` files is now unused and can be deleted.
 
 ---
 
@@ -619,7 +649,7 @@ old ones revoked. Closed.
 5. **Saratoga restore drill** (§1.3 follow-up). `zfs send | zfs recv` into a `restore-test` dataset; sha256 a file; destroy. Same five minutes.
 6. **Mirror the pool** (§1.1, ~$100/half-day) — single biggest reduction in catastrophic-loss probability; pool is at ~88% capacity, worth pairing with a capacity conversation.
 7. **Off-site tier execution** (§1.2) — design exists (ADR-005), execution stalled on iDrive's headless-client issue.
-8. **TrueNAS REST API migration** (§4.4) — no urgency until a saratoga upgrade to 26.04 is planned, but bounded real work, worth scheduling ahead of that upgrade rather than during it.
+8. ~~**TrueNAS REST API migration** (§4.4).~~ ✓ done 2026-12-22. All callers use `bin/saratoga_api.py`. At the 26.04 upgrade, only the client pin and `login()` change.
 
 Everything else can wait until something forces it.
 

@@ -16,7 +16,8 @@ tasks:
     cmds:
       - bash -n packaging/lib/zfs-manual-snapshot
       - bash -n packaging/lib/raid-status
-      - python3 -m py_compile bin/tourbillon bin/weekly-summary-build.py bin/dump-saratoga-config.py dashboard/api/main.py dashboard/api/tourbillon_client.py dashboard/api/auth.py
+      - bash -n bin/saratoga-api
+      - python3 -m py_compile bin/tourbillon bin/weekly-summary-build.py bin/dump-saratoga-config.py bin/saratoga_api.py bin/apply-media-tasks.py bin/restructure-snapshot-naming.py dashboard/api/main.py dashboard/api/tourbillon_client.py dashboard/api/auth.py
 
   test:
     desc: Run the existing test harness

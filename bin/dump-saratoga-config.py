@@ -22,27 +22,17 @@ always invoke via this script's own venv):
     source ~/.config/saratoga/env
     bin/.venv/bin/python3 bin/dump-saratoga-config.py
 
-Auth note: this client is pinned to tag TS-25.10.3.1, matching saratoga's
-current TrueNAS SCALE version, which predates the SCRAM/PLAIN auth-
-mechanism split introduced for TrueNAS 26+ (see api_client's own
-auth_api_key.py on master, absent in this older tag). It authenticates via
-the simpler pre-26 `auth.login_with_api_key` — one positional argument, no
-username, no mechanism choice. When saratoga is eventually upgraded to
-26.04+, re-pin bin/requirements.txt to the matching tag and this will very
-likely need the newer login_with_api_key(username, key,
-auth_mechanism=...) call shape instead. Check api_client's CHANGELOG at
-that time rather than assuming this still works as-is.
+Connection and auth live in bin/saratoga_api.py (shared with bin/saratoga-api
+and bin/tourbillon). The 26.04 login change goes there, not here.
 """
 import json
-import os
 import sys
 from pathlib import Path
 
-from truenas_api_client import Client
+from saratoga_api import SaratogaAPIError, connect
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CONFIGS = REPO_ROOT / "configs"
-URI = os.environ.get("SARATOGA_WS_URI", "wss://192.168.0.60/api/current")
 
 
 def _json_default(obj):
@@ -79,46 +69,41 @@ def dump_json(path: Path, data) -> None:
 
 
 def main() -> int:
-    token = os.environ.get("TRUENAS_API_TOKEN")
-    if not token:
-        print(
-            "ERROR: Set TRUENAS_API_TOKEN env var first "
-            "(Credentials -> Local Users -> root -> API Keys).",
-            file=sys.stderr,
-        )
-        return 1
-
     CONFIGS.mkdir(parents=True, exist_ok=True)
 
-    with Client(uri=URI, verify_ssl=False) as c:
-        if not c.call("auth.login_with_api_key", token):
-            print("ERROR: TrueNAS rejected the API key.", file=sys.stderr)
-            return 1
-
-        print("==> replication tasks")
-        dump_json(CONFIGS / "replication-tasks.json", strip_runtime(c.call("replication.query")))
-
-        print("==> snapshot tasks")
-        dump_json(CONFIGS / "snapshot-tasks.json", strip_runtime(c.call("pool.snapshottask.query")))
-
-        print("==> SSH connections")
-        ssh_connections = c.call(
-            "keychaincredential.query", [["type", "=", "SSH_CREDENTIALS"]]
-        )
-        dump_json(CONFIGS / "ssh-connections.json", ssh_connections)
-
-        print("==> SSH keypairs (private keys redacted)")
-        ssh_keypairs = c.call(
-            "keychaincredential.query", [["type", "=", "SSH_KEY_PAIR"]]
-        )
-        for entry in ssh_keypairs:
-            entry["attributes"]["private_key"] = "<REDACTED - regenerable in TrueNAS UI>"
-        dump_json(CONFIGS / "ssh-keypairs.sanitized.json", ssh_keypairs)
+    try:
+        with connect() as c:
+            dump_all(c)
+    except SaratogaAPIError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 1
 
     print()
     print("Done. Diff with git to see what changed:")
     print(f"  git -C {REPO_ROOT} diff configs/")
     return 0
+
+
+def dump_all(c) -> None:
+    print("==> replication tasks")
+    dump_json(CONFIGS / "replication-tasks.json", strip_runtime(c.call("replication.query")))
+
+    print("==> snapshot tasks")
+    dump_json(CONFIGS / "snapshot-tasks.json", strip_runtime(c.call("pool.snapshottask.query")))
+
+    print("==> SSH connections")
+    ssh_connections = c.call(
+        "keychaincredential.query", [["type", "=", "SSH_CREDENTIALS"]]
+    )
+    dump_json(CONFIGS / "ssh-connections.json", ssh_connections)
+
+    print("==> SSH keypairs (private keys redacted)")
+    ssh_keypairs = c.call(
+        "keychaincredential.query", [["type", "=", "SSH_KEY_PAIR"]]
+    )
+    for entry in ssh_keypairs:
+        entry["attributes"]["private_key"] = "<REDACTED - regenerable in TrueNAS UI>"
+    dump_json(CONFIGS / "ssh-keypairs.sanitized.json", ssh_keypairs)
 
 
 if __name__ == "__main__":

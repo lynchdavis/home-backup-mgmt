@@ -6,6 +6,51 @@ how-to lives in `PLAYBOOK.md`.
 
 Most-recent first.
 
+## 2026-12-22 (1)
+
+### v0.8.1: every saratoga API caller moved off REST (closes GAPS.md §4.4)
+
+TrueNAS removes the `/api/v2.0` REST API in 26.04. The September
+migration had moved only `dump-saratoga-config`. A full sweep found more
+REST callers, all moved now:
+
+- **`tourbillon status` / dashboard saratoga panel.**
+  `saratoga_replication_summary()` called REST on every dashboard refresh.
+  It now runs `bin/saratoga-api replication.query`. Output and error
+  shape are unchanged.
+- **New `bin/saratoga_api.py` + `bin/saratoga-api`.** One shared
+  connect/login path (WebSocket, `truenas_api_client` in `bin/.venv`), plus
+  a CLI that replaces the curl recipes. Its JSON keeps REST's
+  `{"$date": ms}` datetimes. `SARATOGA_WS_URI` overrides the default
+  `wss://192.168.0.60/api/current`. `SARATOGA_API_URL` is no longer read.
+- **`apply-media-tasks.sh` → `.py`, `restructure-snapshot-naming.sh` →
+  `.py`.** Both are dry run unless `--apply`. apply-media now refuses if
+  the media tasks already exist (the old script made duplicates).
+- **`dump-saratoga-config.py`** uses the shared `connect()`. Output is
+  byte-identical.
+- **`configs/templates/snapshot-task-media.json`** schema is now
+  `auto-media-%Y-%m-%d_%H-%M`, matching live task 7. The old value would
+  have recreated the 2026-05 naming collision.
+- **Docs:** the PLAYBOOK §6–9 recipes and API quick reference, and the
+  CREDENTIALS auth shape, are rewritten for `bin/saratoga-api`. GAPS §4.4
+  and ROADMAP are marked closed.
+
+Verified live: `tourbillon status` (text and JSON), its no-token and
+unreachable-host errors, the dump, the dry runs, and every method name
+(`core.get_methods`). The create/update paths were tested against a fake
+client only, so live config wasn't touched. `task test`'s two happy-path
+cases fail only because test host arrow-iii is offline.
+
+Found along the way: saratoga runs **25.10.7**, not the 25.10.3.1 the
+client is pinned to (still compatible). 25.10.10 is pending.
+
+Also on 2026-12-22, ops only (no code change): the private 10 GbE DAC
+between the two hosts had no link from the 2026-12-19 recabling until
+12:01 EST today. Both replication tasks failed on 12-20, 12-21 and 12-22
+("Unable to connect to port 22 on 192.168.0.61"). After the cable fix they
+were run by hand, and tank and media are current through
+`@auto-*-2026-12-22_02-00`.
+
 ## 2026-12-17 (1)
 
 ### v0.8.0: dashboard "Back up everything now"

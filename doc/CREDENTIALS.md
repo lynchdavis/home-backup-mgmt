@@ -63,9 +63,9 @@ Auth shape: `Authorization: Bearer ${GITHUB_TOKEN}` for the API; `https://x-acce
 
 ### TrueNAS API token
 
-Used for: tourbillon (and the `dump-saratoga-config.py` / `apply-*-tasks.sh` scripts) reading + writing replication/snapshot/SSH config on saratoga.
+Used for: tourbillon's status/dashboard and the `bin/` saratoga scripts (`dump-saratoga-config.py`, `apply-media-tasks.py`, `restructure-snapshot-naming.py`, `saratoga-api`), reading and writing replication/snapshot/SSH config on saratoga.
 Type: TrueNAS API key (`1-`-prefixed, 64 chars).
-Auth shape: `Authorization: Bearer ${TRUENAS_API_TOKEN}` against `https://192.168.0.60/api/v2.0/`.
+Auth shape: JSON-RPC 2.0 over WebSocket at `wss://192.168.0.60/api/current`, `auth.login_with_api_key(<token>)`, all through `bin/saratoga_api.py` (GAPS.md §4.4). Not REST: `/api/v2.0` goes away in TrueNAS 26.04. Quick test: `set -a; . ~/.config/saratoga/env; set +a; bin/saratoga-api system.info`.
 
 **No expiration** — TrueNAS API keys don't expire by default.
 

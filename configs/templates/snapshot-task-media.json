@@ -4,7 +4,7 @@
   "exclude": [],
   "lifetime_value": 2,
   "lifetime_unit": "WEEK",
-  "naming_schema": "auto-%Y-%m-%d_%H-%M",
+  "naming_schema": "auto-media-%Y-%m-%d_%H-%M",
   "schedule": {
     "minute": "0",
     "hour": "2",

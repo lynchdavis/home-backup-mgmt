@@ -266,7 +266,7 @@ cat > ~/.config/saratoga/env <<'EOF'
 # TrueNAS API access. If lost: regenerate in UI -> Credentials -> Local Users
 # -> root -> API Keys. Token shows once.
 export TRUENAS_API_TOKEN='1-...'                       # paste the new token here
-export SARATOGA_API_URL='https://192.168.0.60/api/v2.0'
+# Optional: export SARATOGA_WS_URI='wss://192.168.0.60/api/current'  (that's the default)
 EOF
 chmod 600 ~/.config/saratoga/env
 ```
@@ -275,7 +275,10 @@ Usage thereafter:
 ```bash
 . ~/.config/saratoga/env
 bin/.venv/bin/python3 bin/dump-saratoga-config.py   # snapshot live state into configs/
+bin/saratoga-api replication.query                   # any middleware method, JSON out
 ```
+
+All saratoga API access goes through `bin/saratoga_api.py`: JSON-RPC over WebSocket, not the `/api/v2.0` REST API that TrueNAS removes in 26.04. Use `bin/saratoga-api` instead of curl.
 
 For cron entries that need API access (the scripts fail-fast on missing `TRUENAS_API_TOKEN`):
 ```
@@ -286,35 +289,27 @@ For cron entries that need API access (the scripts fail-fast on missing `TRUENAS
 
 ### 7. Snapshot + Replication Tasks via API
 
-If recreating from scratch with no UI-managed tasks yet, run `bin/apply-tank-tasks.sh` and `bin/apply-media-tasks.sh` (or write equivalents per dataset). They POST templated JSON to `/api/v2.0/pool/snapshottask` and `/api/v2.0/replication`.
+If recreating from scratch with no UI-managed tasks yet, run `bin/.venv/bin/python3 bin/apply-media-tasks.py` (dry run), then again with `--apply`. It creates the snapshot and replication tasks from `configs/templates/` via `pool.snapshottask.create` and `replication.create`, and refuses if they already exist. There is no tank equivalent. The tank tasks were made in the UI, so recreate them there or copy apply-media-tasks.py using `configs/replication-tasks.json`.
 
 ### 8. First seed — the snapshot precondition gotcha
 
 A replication task references a snapshot task. Until that snapshot task has *fired at least once*, no matching snapshots exist at the parent dataset, and a manual Run Now fails:
 > `[EFAULT] Dataset 'media' does not have any matching snapshots to replicate.`
 
-Fix: create the first parent snapshot manually via API:
+Fix: create the first parent snapshot manually. Its name must match the snapshot task's `naming_schema` (`auto-media-…` for media):
 ```bash
-SNAP="auto-$(date '+%Y-%m-%d_%H-%M')"
-curl -sk -X POST \
-  -H "Authorization: Bearer $TRUENAS_API_TOKEN" \
-  -H 'Content-Type: application/json' \
-  -d "{\"dataset\":\"media\",\"name\":\"$SNAP\",\"recursive\":true}" \
-  https://192.168.0.60/api/v2.0/pool/snapshot
+set -a; . ~/.config/saratoga/env; set +a
+bin/saratoga-api pool.snapshot.create "{\"dataset\":\"media\",\"name\":\"auto-media-$(date '+%Y-%m-%d_%H-%M')\",\"recursive\":true}"
 ```
-Then fire the replication task:
+Then fire the replication task by id. It prints a job id; add `--job` to wait for it to finish:
 ```bash
-curl -sk -X POST \
-  -H "Authorization: Bearer $TRUENAS_API_TOKEN" \
-  -H 'Content-Type: application/json' \
-  -d '2' \
-  https://192.168.0.60/api/v2.0/replication/run
+bin/saratoga-api replication.run 2
 ```
-**Gotcha (API URL trap):** the endpoint is `/replication/run` with the task id as the JSON body — **not** `/replication/id/<id>/run`. The latter returns `404 Not Found`. The same shape is `/pool/snapshot` for snapshot create, not `/zfs/snapshot`. Stick to the actual middleware paths; many of the obvious-guess URLs 404.
+Method names are the middleware's own (`replication.run`, `pool.snapshot.create`). `bin/saratoga-api core.get_methods` lists them all. The old REST URL traps (`/replication/id/<id>/run`, `/zfs/snapshot`) don't apply.
 
 ### 9. Watch the seed
 
-- API: `GET /replication/id/<id>` → `.job.progress.description` and `.state.state`
+- API: `bin/saratoga-api replication.get_instance <id>` → `.job.progress.description` and `.state.state` (or just `bin/tourbillon status`)
 - Kodiak: `zfs list -r backups-00/saratoga`
 - Pool throughput: `zpool iostat backups-00 2`
 
@@ -350,7 +345,7 @@ The tourbillon crontab assumes `~tourbillon/.config/tourbillon/env` exists (gith
 
 1. Pre-create destination dataset on kodiak: `sudo zfs create -o canmount=noauto backups-00/saratoga/<new>`.
 2. In TrueNAS UI, add a Periodic Snapshot Task at the source (recursive, naming schema `auto-%Y-%m-%d_%H-%M`, sensible lifetime). Or do it via API. **Pick a minute that doesn't collide with any ancestor- or descendant-scoped task** (see "Snapshot-task scope/schedule collisions" below).
-3. Add the Replication Task — easiest via `bin/apply-<target>-tasks.sh` mirroring `apply-media-tasks.sh`. Same templated settings.
+3. Add the Replication Task — easiest via a `bin/apply-<target>-tasks.py` copied from `apply-media-tasks.py`. Same templated settings.
 4. Create the first parent-level snapshot via API (the precondition gotcha above).
 5. Fire the replication via API or UI Run Now.
 6. After it succeeds, run `bin/dump-saratoga-config.py` to refresh the JSON in this repo.
@@ -493,8 +488,7 @@ Things tried during setup that don't work, with the specific failure mode so you
 | **Symlinks into `/usr/local/bin` for PATH fix** | `Read-only file system` | `/` on TrueNAS Scale is immutable; `/etc` is the only writable system dir, and it's still managed. |
 | **Pull working but ZFS delegation alone for recv** | `cannot unmount '...': permission denied` | OpenZFS on Linux gates mount/umount at kernel level; ZFS-layer delegation doesn't bypass it. Need either sudo OR `canmount=noauto` to avoid the mount step entirely. |
 | **"Use Sudo For ZFS Commands" toggle** | No change in behavior; same `permission denied` | Toggle only applies to *local* zfs commands on the TrueNAS side, not the receiver side over SSH. |
-| **URL `POST /replication/id/<id>/run`** | `404 Not Found` | Correct shape is `POST /replication/run` with raw integer task id as JSON body. |
-| **URL `POST /zfs/snapshot`** | `404 Not Found` | Correct path is `POST /pool/snapshot`. |
+| **REST URL `POST /api/v2.0/replication/id/<id>/run`** (historical) | `404 Not Found` | REST is gone as of TrueNAS 26.04 anyway. Use `bin/saratoga-api replication.run <id>`. |
 | **Recursive snapshot via `zfs snapshot -r media@...` as ldavis** | `cannot create snapshots : permission denied` | ldavis has no ZFS delegation (those grants were going to be done during the pull design, never executed before the push pivot). Use the API instead, or grant explicit `snapshot` delegation. |
 | **Two snapshot tasks on overlapping scopes at the same minute, same naming schema** | Later task: `cannot create snapshot '<dataset>@auto-<ts>': dataset already exists ... no snapshots were created` — the whole recursive op rolls back, downstream replication misses the slot | See "Snapshot-task scope/schedule collisions" above. Offset minute by 1+ on one of the tasks. |
 
@@ -525,22 +519,29 @@ configs/
     snapshot-task-media.json   template for new media-style snapshot tasks
     replication-task-media.json   template for new media-style replication tasks
 bin/
+  saratoga_api.py / saratoga-api  shared TrueNAS API client (JSON-RPC/WebSocket) + CLI
   dump-saratoga-config.py        refresh configs/ from TrueNAS API
-  apply-media-tasks.sh           create snapshot + replication task for media via API
+  apply-media-tasks.py           create snapshot + replication task for media (dry run unless --apply)
+  restructure-snapshot-naming.py one-shot naming-collision fix (dry run unless --apply)
   check-saratoga-replication.sh  passive monitor: did a snapshot land in last 26h
 ```
 
 ## Saratoga API quick reference
 
-| Need | Endpoint |
-|---|---|
-| List replication tasks | `GET /api/v2.0/replication` |
-| List snapshot tasks | `GET /api/v2.0/pool/snapshottask` |
-| List SSH connections | `GET /api/v2.0/keychaincredential?type=SSH_CREDENTIALS` |
-| List SSH keypairs | `GET /api/v2.0/keychaincredential?type=SSH_KEY_PAIR` |
-| Create a snapshot task | `POST /api/v2.0/pool/snapshottask` body=full task object |
-| Create a replication task | `POST /api/v2.0/replication` body=full task object |
-| Create a manual snapshot | `POST /api/v2.0/pool/snapshot` body=`{"dataset":..., "name":..., "recursive":...}` |
-| Fire a replication task | `POST /api/v2.0/replication/run` body=`<task_id>` (raw integer) |
+All via `bin/saratoga-api <method> [json params...]` (JSON-RPC over WebSocket; first `set -a; . ~/.config/saratoga/env; set +a`). In Python under `bin/.venv`: `from saratoga_api import connect; with connect() as c: c.call(...)`.
 
-Auth: `Authorization: Bearer <token>`. Self-signed cert; use `-k` with curl or trust the cert.
+| Need | Command |
+|---|---|
+| List replication tasks | `bin/saratoga-api replication.query` |
+| List snapshot tasks | `bin/saratoga-api pool.snapshottask.query` |
+| List SSH connections | `bin/saratoga-api keychaincredential.query '[["type","=","SSH_CREDENTIALS"]]'` |
+| List SSH keypairs | `bin/saratoga-api keychaincredential.query '[["type","=","SSH_KEY_PAIR"]]'` |
+| Create a snapshot task | `bin/saratoga-api pool.snapshottask.create '<full task object>'` |
+| Create a replication task | `bin/saratoga-api replication.create '<full task object>'` |
+| Create a manual snapshot | `bin/saratoga-api pool.snapshot.create '{"dataset":..., "name":..., "recursive":...}'` |
+| Fire a replication task | `bin/saratoga-api replication.run <task_id>` (add `--job` to wait) |
+| Interface link state | `bin/saratoga-api interface.query` |
+| Pending TrueNAS update | `bin/saratoga-api update.status` |
+| Every available method | `bin/saratoga-api core.get_methods` |
+
+Auth: `auth.login_with_api_key` with `TRUENAS_API_TOKEN`, done by `saratoga_api.connect()`. Self-signed cert, not verified (same trust as the old `curl -k`). The default URI is the private link, `wss://192.168.0.60/api/current`. If that link is down, `SARATOGA_WS_URI=wss://192.168.1.60/api/current` goes over the LAN.

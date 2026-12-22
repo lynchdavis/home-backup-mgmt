@@ -208,10 +208,10 @@ stale the way `GAPS.md` §2.1 did.
 - [x] **TrueNAS REST API deprecation** (`GAPS.md` §4.4, found 2026-09-19) —
       `bin/dump-saratoga-config.py` migrated to the official
       `truenas_api_client` (JSON-RPC/WebSocket), verified against live
-      saratoga. `apply-media-tasks.sh` deliberately deferred — one-shot,
-      non-idempotent task-creation script, no safe way to test blind, no
-      current need. Revisit at the next new task of this shape, or before
-      any actual 26.04 upgrade.
+      saratoga (2026-09-24). **Fully closed 2026-12-22:** tourbillon's
+      status/dashboard path (missed in September) and both one-shot task
+      scripts moved to the shared `bin/saratoga_api.py` / `bin/saratoga-api`.
+      At the 26.04 upgrade, re-pin the client and update `login()` there.
 - [ ] **Kodiak itself isn't backed up** (`GAPS.md` §2.3). Low severity
       (recoverable from GitHub + PLAYBOOK). Natural fix once a second
       always-on target exists.
