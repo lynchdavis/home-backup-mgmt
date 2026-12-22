@@ -6,6 +6,16 @@ how-to lives in `PLAYBOOK.md`.
 
 Most-recent first.
 
+## 2026-12-22 (3)
+
+### v0.8.3: postinst rebuilds bin/.venv from empty, so pins take effect
+
+v0.8.2's re-pin never reached /opt. `truenas_api_client` always reports
+version `0.0.0`, so the postinst's `pip install -r` counted the installed
+TS-25.10.3.1-era copy as satisfying the new pin and skipped it. The
+postinst now runs `python3 -m venv --clear` for `bin/.venv`. The
+dashboard venv is unchanged; its pins have real version numbers.
+
 ## 2026-12-22 (2)
 
 ### v0.8.2: re-pin truenas_api_client to TS-25.10.10; drop SARATOGA_API_URL

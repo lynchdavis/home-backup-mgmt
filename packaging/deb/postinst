@@ -37,9 +37,13 @@ python3 -m venv /opt/server-backups/dashboard/.venv
 /opt/server-backups/dashboard/.venv/bin/pip install -q --upgrade pip
 /opt/server-backups/dashboard/.venv/bin/pip install -q -r /opt/server-backups/dashboard/requirements.txt
 
-# bin/'s venv: currently only for dump-saratoga-config.py's truenas_api_client
+# bin/'s venv: truenas_api_client for bin/saratoga_api.py and its callers
 # (not on PyPI, installed from GitHub — see bin/requirements.txt).
-python3 -m venv /opt/server-backups/bin/.venv
+# --clear: truenas_api_client always reports version 0.0.0, so pip treats any
+# installed copy as satisfying a new git pin and never re-pins it (found
+# 2026-12-22: the TS-25.10.10 re-pin left TS-25.10.3.1-era code installed).
+# Rebuilding from empty makes bin/requirements.txt's pin what actually runs.
+python3 -m venv --clear /opt/server-backups/bin/.venv
 /opt/server-backups/bin/.venv/bin/pip install -q --upgrade pip
 /opt/server-backups/bin/.venv/bin/pip install -q -r /opt/server-backups/bin/requirements.txt
 
