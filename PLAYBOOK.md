@@ -8,7 +8,7 @@ A condensed operational record of the saratoga (TrueNAS) → kodiak (Debian/ZFS)
 
 ## Architecture, in one paragraph
 
-TrueNAS Replication Tasks **push** ZFS snapshots from saratoga to kodiak's `backups-00` ZFS pool. Two tasks: `tank → backups-00/saratoga/tank` and `media → backups-00/saratoga/media`, both recursive, both excluding TrueNAS-internal datasets (`tank/system`, `tank/timemachine`). Snapshots originate from TrueNAS Periodic Snapshot Tasks on saratoga (daily @ 02:00, 2-week source retention). On kodiak the destination pool stays unmounted (`canmount=noauto`) so the Linux mount/umount permission gate doesn't block the receive. Configuration is authoritative in this repo as JSON; the TrueNAS UI is the operational view. The repo refreshes its config dump on demand via the TrueNAS REST API.
+TrueNAS Replication Tasks **push** ZFS snapshots from saratoga to kodiak's `backups-00` ZFS pool. Two tasks: `tank → backups-00/saratoga/tank` and `media → backups-00/saratoga/media`, both recursive, both excluding TrueNAS-internal datasets (`tank/system`, `tank/timemachine`). Snapshots originate from TrueNAS Periodic Snapshot Tasks on saratoga (daily @ 02:00, 2-week source retention). On kodiak the destination pool stays unmounted (`canmount=noauto`) so the Linux mount/umount permission gate doesn't block the receive. Configuration is authoritative in this repo as JSON; the TrueNAS UI is the operational view. The repo refreshes its config dump on demand via the TrueNAS API.
 
 ---
 
@@ -37,9 +37,9 @@ What this design gives up:
 - **ZFS pool `backups-00`** on the LVM volume `kodiak-datapool-00/backups-00` (6 TB to start) on the RAID-10 `KodiakArray01`, since 2026-11-17 ([ADR-012](doc/ADR-012-backup-storage-allocation.md)). Before that it was a single WD Red 4 TB.
   - `ashift=12`, `autoexpand=on`, `compression=lz4`, `atime=off`, `xattr=on`, `acltype=posix`.
   - Grow online: `sudo lvextend -L +<n>T kodiak-datapool-00/backups-00 && sudo zpool online -e backups-00 kodiak--datapool--00-backups--00`. Do it at the 90% warning.
+  - Mountpoint `/kodiak00/backups-00`.
   - Boot ordering: `/etc/systemd/system/zfs-import-cache.service.d/server-backups-lvm.conf` (shipped in the package) makes the ZFS import wait for the LV.
 - **ZFS pool `scratch-00`**: the two WD Reds striped (by-id `ata-WDC_WD40EFRX-68WT0N0_WD-WCC4E1DKPPNP`, `…_WD-WCC4E2TJ6UVU`), ~7.25 TB, `/kodiak00/scratch-00`. No redundancy, so scratch only, never a backup destination.
-  - Mountpoint `/kodiak00/backups-00` (drop-in for the old LVM that lived there).
 - **Datasets**:
   - `backups-00/saratoga` — parent container for saratoga DR (`canmount=noauto`)
   - `backups-00/saratoga/tank` — receives saratoga's `tank` tree (`canmount=noauto`)
@@ -56,7 +56,7 @@ What this design gives up:
 - **SSH Keypair** named `kodiak-tnreplicate` (Credentials → Backup Credentials → SSH Keypairs).
 - **SSH Connection** named `kodiak` pointing at `192.168.0.61:22` as user `tnreplicate` (Credentials → Backup Credentials → SSH Connections).
 - **API Key** (one) for config dumps from kodiak.
-- **Periodic Snapshot Tasks** — `tank` (recursive, 2-week lifetime, daily @ **02:05**), `media` (recursive, 2-week, daily @ 02:00), plus pre-existing finer-grained tasks (`tank/active` 1-day hourly, `tank/archive` 30-day @ 03:00, `media/music` 1-year, etc. — all using the `auto-%Y-%m-%d_%H-%M` naming schema). The 02:05 minute offset on the `tank` task is intentional — see "Snapshot-task scope/schedule collisions" below.
+- **Periodic Snapshot Tasks** — `tank` (recursive, 2-week lifetime, daily @ 02:00, named `auto-tank-…`), `media` (recursive, 2-week, daily @ 02:00, named `auto-media-…`), plus finer-grained tasks (`tank/active` 1-day hourly, `tank/archive` 30-day @ 03:00, `media/music` 1-year, etc. — all named `auto-…`). The distinct names are intentional — see "Snapshot-task scope/schedule collisions" below.
 - **Replication Tasks**:
   - `tank - backups-00/saratoga` → push, recursive, exclude `tank/system, tank/timemachine`, properties_exclude `[mountpoint, canmount]`, large_block=true, compressed=true, sudo=false (the source side; we *do* need sudo on target but TrueNAS handles that via the connection user's privileges, not this flag).
   - `media - backups-00/saratoga` → push, recursive, no excludes, same properties_exclude, same flags.
@@ -90,9 +90,11 @@ sudo zpool create \
   -O acltype=posixacl \
   -O mountpoint=/kodiak00/backups-00 \
   backups-00 \
-  /dev/disk/by-id/ata-WDC_WD40EFRX-68WT0N0_WD-WCC4E1DKPPNP
+  /dev/mapper/kodiak--datapool--00-backups--00
 ```
-**Gotcha:** never `/dev/sdb` — the by-id path is stable across reboots/hardware changes.
+Create the LV first if it's gone: `sudo lvcreate -L 6T -n backups-00 kodiak-datapool-00` (ADR-012).
+
+**Gotcha:** never use `/dev/sdX` names — they change across reboots and hardware changes.
 
 **Gotcha:** also confirm `/etc/fstab` doesn't have a stale `/kodiak00/backups-00` entry from any prior LVM setup; if so comment it out. ZFS auto-imports via `zfs-import.target`, doesn't need fstab.
 
@@ -208,7 +210,7 @@ What the timer does:
 - `ConditionACPower=true` — skips on battery (irrelevant for a NAS but defensible).
 - Service uses `zpool scrub -w <pool>` which **blocks** until scrub completes,
   so the systemd unit's state accurately reflects scrub progress / completion.
-- Scrub on this 4 TB drive at ~150 MB/s read = ~7-8 hours wall clock.
+- A scrub of `backups-00` takes about 2 hours (3.5 TB on the RAID-10).
 
 To watch progress mid-scrub:
 ```bash
@@ -323,7 +325,7 @@ Two crontabs, one per user. Canonical content is checked in under
 `configs/cron/` so a kodiak rebuild can install from-file rather than
 typing them back from memory.
 
-**Operator (`ldavis`) — saratoga DR freshness monitoring** (one entry, daily):
+**Operator (`ldavis`) — monitoring** (daily saratoga freshness check, monthly restore drills, weekly summary):
 
 ```bash
 crontab configs/cron/ldavis-crontab
@@ -337,14 +339,14 @@ sudo crontab -u tourbillon configs/cron/tourbillon-crontab
 sudo crontab -u tourbillon -l    # confirm
 ```
 
-The tourbillon crontab assumes `~tourbillon/.config/tourbillon/env` exists (github + bitbucket tokens — see `doc/CREDENTIALS.md`). The repos sync entry sources it before running; failures land in cron mail via `MAILTO=ldavis`. The hosts sync entry doesn't need the env file (rsync over SSH, no API tokens).
+The tourbillon crontab assumes `~tourbillon/.config/tourbillon/env` exists (github + bitbucket tokens — see `doc/CREDENTIALS.md`). The repos sync entry sources it before running; failures are mailed to the operator by `bin/mail-on-output.sh`. The hosts sync entry doesn't need the env file (rsync over SSH, no API tokens).
 
 ---
 
 ## Adding a new replication target
 
 1. Pre-create destination dataset on kodiak: `sudo zfs create -o canmount=noauto backups-00/saratoga/<new>`.
-2. In TrueNAS UI, add a Periodic Snapshot Task at the source (recursive, naming schema `auto-%Y-%m-%d_%H-%M`, sensible lifetime). Or do it via API. **Pick a minute that doesn't collide with any ancestor- or descendant-scoped task** (see "Snapshot-task scope/schedule collisions" below).
+2. In TrueNAS UI, add a Periodic Snapshot Task at the source (recursive, its own naming schema such as `auto-<name>-%Y-%m-%d_%H-%M`, sensible lifetime). Or do it via API. **The name must not collide with any ancestor- or descendant-scoped task** (see "Snapshot-task scope/schedule collisions" below).
 3. Add the Replication Task — easiest via a `bin/apply-<target>-tasks.py` copied from `apply-media-tasks.py`. Same templated settings.
 4. Create the first parent-level snapshot via API (the precondition gotcha above).
 5. Fire the replication via API or UI Run Now.
@@ -360,14 +362,14 @@ If two Periodic Snapshot Tasks cover overlapping datasets, use the same naming s
 
 "No snapshots were created" is literal — the recursive operation rolls back on first conflict, so even non-overlapping datasets in the same task get no snapshot for that slot. If that task is the trigger for a replication task (the common case), the replication also skips that slot.
 
-The collision exists between any pair where one task's recursive scope contains the other's dataset AND their schedules land on the same `HH:MM`. With the `tank` recursive task @ 02:00 and the `tank/active` recursive task at minute 0 of every hour, both fired at 02:00 → `tank/active` won, `tank` aborted.
+The collision exists between any pair where one task's recursive scope contains the other's dataset AND their schedules land on the same `HH:MM`. In May 2026 the `tank` task @ 02:00 and the hourly `tank/active` task shared a naming schema, so at 02:00 `tank/active` won and `tank` aborted.
 
-**Fix:** offset one task's minute (currently: `tank` is at 02:05, the hourly `tank/active` keeps 02:00). Schedules with different `HH` automatically don't collide because the timestamp embeds `HH-MM`.
+**Fix in place:** the recursive tasks have their own prefixes (`auto-tank-…`, `auto-media-…`), so they can share a minute with the `auto-…` tasks. Offsetting the minute also works.
 
 **When adding any new snapshot task**, before saving:
 - List datasets it will recursively touch.
 - For each, check whether an existing snapshot task covers it with the same naming schema.
-- If yes, pick a minute that doesn't match any of them — even one minute of offset is enough.
+- If yes, give the new task its own name prefix, or a minute that doesn't match any of them.
 
 ---
 
@@ -425,7 +427,7 @@ IP=192.168.1.58             # its LAN IP
    ```
    Auto-creates the `backups-00/hosts/$HOST` dataset, runs the first rsync, persists state. The every-30-min cron picks it up from then on per `schedule_when_up` (default 24h).
 
-5. **On kodiak** — verify:
+5. **On kodiak** — add `/kodiak00/backups-00/hosts/$HOST/` to the iDrive backup set (new hosts don't join it automatically), then verify:
    ```bash
    bin/tourbillon hosts status                          # shows last-success time
    sudo -u tourbillon bin/tourbillon hosts ping "$HOST"  # retests connectivity
@@ -452,19 +454,16 @@ Then per-host config sets `ssh_user = "<user>"`, `sudo_required = false`, plus p
 
 ### Daily
 
-The snapshot tasks fire at 02:00. Each replication task with `auto: true` runs immediately after its snapshot task completes. No active operator role.
+The snapshot tasks fire at 02:00 Pacific (05:00 on kodiak). Each replication task with `auto: true` runs immediately after its snapshot task completes. No active operator role.
 
 ### Weekly-ish
 
-```bash
-tests/check-saratoga-replication.sh    # "did backup happen?"
-```
-Logs to stderr if no fresh snapshot landed in the last 26h. Wire as cron mail if you want a heartbeat.
+Read the Sunday summary mail; if it doesn't arrive, monitoring itself is broken. The freshness check (`tests/check-saratoga-replication.sh`) already runs daily at 08:00 and mails if no snapshot landed in 26h.
 
 ### When something changes in TrueNAS
 
 ```bash
-export TRUENAS_API_TOKEN='1-...'
+set -a; . ~/.config/saratoga/env; set +a
 bin/.venv/bin/python3 bin/dump-saratoga-config.py
 git -C /home/ldavis/development/systems-tools/server-backups diff configs/
 git -C /home/ldavis/development/systems-tools/server-backups commit -am "config: refresh after <change>"
@@ -472,7 +471,7 @@ git -C /home/ldavis/development/systems-tools/server-backups commit -am "config:
 
 ### Restore
 
-See **[SARATOGA_RESTORE.md](SARATOGA_RESTORE.md)**.
+See **[SARATOGA_RESTORE.md](SARATOGA_RESTORE.md)**, [HOSTS_RESTORE.md](HOSTS_RESTORE.md) or [IDRIVE_RESTORE.md](IDRIVE_RESTORE.md).
 
 ---
 
@@ -490,17 +489,16 @@ Things tried during setup that don't work, with the specific failure mode so you
 | **"Use Sudo For ZFS Commands" toggle** | No change in behavior; same `permission denied` | Toggle only applies to *local* zfs commands on the TrueNAS side, not the receiver side over SSH. |
 | **REST URL `POST /api/v2.0/replication/id/<id>/run`** (historical) | `404 Not Found` | REST is gone as of TrueNAS 26.04 anyway. Use `bin/saratoga-api replication.run <id>`. |
 | **Recursive snapshot via `zfs snapshot -r media@...` as ldavis** | `cannot create snapshots : permission denied` | ldavis has no ZFS delegation (those grants were going to be done during the pull design, never executed before the push pivot). Use the API instead, or grant explicit `snapshot` delegation. |
-| **Two snapshot tasks on overlapping scopes at the same minute, same naming schema** | Later task: `cannot create snapshot '<dataset>@auto-<ts>': dataset already exists ... no snapshots were created` — the whole recursive op rolls back, downstream replication misses the slot | See "Snapshot-task scope/schedule collisions" above. Offset minute by 1+ on one of the tasks. |
+| **Two snapshot tasks on overlapping scopes at the same minute, same naming schema** | Later task: `cannot create snapshot '<dataset>@auto-<ts>': dataset already exists ... no snapshots were created` — the whole recursive op rolls back, downstream replication misses the slot | See "Snapshot-task scope/schedule collisions" above. Give one task its own name prefix. |
 
 ---
 
 ## What's intentionally NOT in this design
 
-- **No syncoid / sanoid on kodiak.** Briefly installed, no longer used; can be left installed (it's small) or `apt remove sanoid` if you prefer. None of the daily flow touches it.
-- **No mount of `backups-00/saratoga/*` as a working filesystem.** `canmount=noauto`. To browse files: `sudo zfs mount backups-00/saratoga/<dataset>` ad-hoc; unmount when done. The `.zfs/snapshot/` magic dir works without the dataset being mounted on most ZFS versions.
-- **No kodiak-side sanoid.conf retention policy** (yet). Snapshots arrive with saratoga's lifetime metadata; TrueNAS prunes the source side; the destination accumulates per `retention_policy: SOURCE`. If we want kodiak to keep longer history than saratoga (the natural "deep history backup" use case), add a sanoid policy or change `retention_policy` to `CUSTOM` on the replication tasks.
-- **No off-site / cloud tier.** If both saratoga AND kodiak die simultaneously, the data is gone. This is the next architectural layer when motivated.
-- **No client-host backups.** A2 (LynchMBP + linux desktops + Windows box) is a separate problem with a separate playbook.
+- **No syncoid.** Pull replication was tried and dropped (see "Why push").
+- **No mount of `backups-00/saratoga/*` as a working filesystem.** `canmount=noauto`. To browse files: `sudo zfs mount backups-00/saratoga/<dataset>` ad-hoc; unmount when done, before the next push (05:00 on kodiak).
+- **No longer history on kodiak than on saratoga.** Replicated snapshots follow saratoga's retention (`retention_policy: SOURCE`), and sanoid must not manage them. For deeper history, change the replication tasks to `CUSTOM`.
+- **No `media/*` off-site.** It can be re-ripped. [IDRIVE_RESTORE.md](IDRIVE_RESTORE.md) lists what is and isn't covered.
 
 ---
 
@@ -523,7 +521,11 @@ bin/
   dump-saratoga-config.py        refresh configs/ from TrueNAS API
   apply-media-tasks.py           create snapshot + replication task for media (dry run unless --apply)
   restructure-snapshot-naming.py one-shot naming-collision fix (dry run unless --apply)
+  tourbillon                     host + repo backups, status, health check
+  idrive-refresh-clones.sh       refresh the clones iDrive reads
+tests/
   check-saratoga-replication.sh  passive monitor: did a snapshot land in last 26h
+  restore-drill.sh, saratoga-restore-drill.sh   monthly restore tests
 ```
 
 ## Saratoga API quick reference

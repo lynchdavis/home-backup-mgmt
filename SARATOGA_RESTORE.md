@@ -2,7 +2,7 @@
 
 How to get data back when saratoga loses it. Companion to [PLAYBOOK.md](PLAYBOOK.md).
 
-**Scope:** restore from the kodiak-side ZFS pool `backups-00` (mounted at `/kodiak00/backups-00`), populated by TrueNAS Replication Tasks pushing from saratoga. The replicated snapshots follow saratoga's TrueNAS naming schema (`auto-YYYY-MM-DD_HH-MM`).
+**Scope:** restore from the kodiak-side ZFS pool `backups-00` (mounted at `/kodiak00/backups-00`), populated by TrueNAS Replication Tasks pushing from saratoga. The replicated snapshots follow saratoga's TrueNAS naming schemas: `auto-tank-…` and `auto-media-…` for the nightly 02:00 snapshots, plain `auto-…` for the finer-grained tasks.
 
 **Not in scope:** restoring the TrueNAS system config itself (apps, SMB share definitions, network config). Those are state, not data — recreate with `saratoga-build.sh` / `saratoga-shares.sh` from `~/development/systems-tools/data-organizer/`.
 
@@ -11,7 +11,7 @@ How to get data back when saratoga loses it. Companion to [PLAYBOOK.md](PLAYBOOK
 ## Mental model — three safety nets, in order
 
 1. **Saratoga's own snapshots** — TrueNAS Periodic Snapshot Tasks keep recent history on saratoga itself. Restore from there first, no kodiak round-trip needed.
-2. **Kodiak's replicated snapshots** — `backups-00/saratoga/{tank,media}/...@auto-YYYY-MM-DD_HH-MM`, accessible via `.zfs/snapshot/`. Same naming as saratoga's, just lives on kodiak.
+2. **Kodiak's replicated snapshots** — `backups-00/saratoga/{tank,media}/...@auto-…`, accessible via `.zfs/snapshot/`. Same naming as saratoga's, just lives on kodiak.
 3. **Saratoga is gone** — reverse-replicate from kodiak back to fresh saratoga hardware via `zfs send | ssh new-saratoga zfs recv`.
 
 Each layer is independent — a botched restore at layer 2 doesn't corrupt layer 3.
@@ -43,7 +43,7 @@ Cost: minutes. Risk: none.
 ```bash
 # On saratoga — every snapshot is read-only mounted under .zfs/snapshot/
 ls /mnt/tank/archive/photography/.zfs/snapshot/
-cp /mnt/tank/archive/photography/.zfs/snapshot/auto-2026-05-23_02-00/IMG_0042.jpg \
+cp /mnt/tank/archive/photography/.zfs/snapshot/auto-tank-2026-12-22_02-00/IMG_0042.jpg \
    /mnt/tank/archive/photography/IMG_0042.jpg
 ```
 
@@ -54,7 +54,7 @@ cp /mnt/tank/archive/photography/.zfs/snapshot/auto-2026-05-23_02-00/IMG_0042.jp
 sudo zfs mount backups-00/saratoga/tank/archive/photography
 
 ls /kodiak00/backups-00/saratoga/tank/archive/photography/.zfs/snapshot/
-scp /kodiak00/backups-00/saratoga/tank/archive/photography/.zfs/snapshot/auto-2026-05-23_02-00/IMG_0042.jpg \
+scp /kodiak00/backups-00/saratoga/tank/archive/photography/.zfs/snapshot/auto-tank-2026-12-22_02-00/IMG_0042.jpg \
     saratoga:/mnt/tank/archive/photography/
 
 sudo zfs unmount backups-00/saratoga/tank/archive/photography
@@ -72,7 +72,7 @@ Non-destructive. Lets you compare and choose what to bring back.
 
 ```bash
 # On saratoga
-zfs clone tank/archive@auto-2026-05-23_02-00 tank/restore-tmp
+zfs clone tank/archive@auto-tank-2026-12-22_02-00 tank/restore-tmp
 # /mnt/tank/restore-tmp/ is now a writable copy of the snapshot.
 rsync -aHAX /mnt/tank/restore-tmp/<lost-path>/ /mnt/tank/archive/<lost-path>/
 zfs destroy tank/restore-tmp
@@ -83,14 +83,14 @@ zfs destroy tank/restore-tmp
 Wipes everything in the dataset newer than the snapshot. Only use if certain nothing post-snapshot matters.
 
 ```bash
-zfs rollback tank/archive@auto-2026-05-23_02-00
+zfs rollback tank/archive@auto-tank-2026-12-22_02-00
 ```
 
 ### Path C — if saratoga snapshot is gone, restore from kodiak
 
 ```bash
 # On kodiak — pipe a snapshot back to saratoga as a new dataset
-sudo zfs send backups-00/saratoga/tank/archive@auto-2026-05-23_02-00 \
+sudo zfs send backups-00/saratoga/tank/archive@auto-tank-2026-12-22_02-00 \
   | ssh root@saratoga "zfs recv tank/restore-tmp"
 
 # On saratoga — cherry-pick + clean up (see Path A)
@@ -135,7 +135,7 @@ Transfer time: ~3-6 hours total over 10 GbE for 2.4 TB (varies based on incompre
    - App / container instances (re-deploy via TrueNAS UI; user data IS in the replicated `tank/archive/...`)
    - Scheduled tasks (snapshot tasks, scrubs)
    - User accounts / passwords
-   - The Replication + Snapshot Tasks themselves — POST the JSON in `configs/` via API
+   - The Replication + Snapshot Tasks themselves — re-create from the JSON in `configs/` with `bin/saratoga-api`
 
 7. **Re-enable client-side mounts** (SMB shares on laptop, kodiak, etc.).
 
@@ -167,9 +167,9 @@ Or SMB-share `/kodiak00/backups-00/saratoga/` over the LAN if GUI browsing is ne
 
 ---
 
-## Restore confidence-builder — run once, then annually
+## Restore confidence-builder
 
-A backup you've never restored from is theoretical.
+`tests/saratoga-restore-drill.sh` does Test 3 automatically every month. The manual versions:
 
 ### Test 1 — single-file restore (5 min)
 

@@ -231,7 +231,7 @@ The goal is **continuous off-site coverage during the cutover** — no window wh
 6. **Run a restore drill from iDrive**: pick a small file, restore via web UI or the client, sha256-match against kodiak's local copy.
 7. **Add the daily cron entry** (after the first manual push confirms the path works).
 8. **Decommission the workstation device on iDrive**: web UI → Manage Devices → workstation → Delete. Frees that quota. Workstation client can stay installed but inactive; or fully uninstall.
-9. **Reclaim `/kodiak00/data-00/photography` and `/kodiak00/data-00/backups/host-backups/saratoga/photography`** — both already marked verified-redundant in `data-organizer/MIGRATION-CHECKLIST.md`. Frees ~2.1 TB on sdc.
+9. **Reclaim `/kodiak00/data-00/photography` and `/kodiak00/data-00/backups/host-backups/saratoga/photography`** — both verified redundant (done 2026-05-28). Frees ~2.1 TB on sdc.
 
 If kodiak's initial sync fails partway, workstation's data on iDrive is still the off-site copy. Roll back = re-enable workstation's iDrive scheduler.
 

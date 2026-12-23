@@ -63,8 +63,8 @@ Cost: minutes (depending on size). Risk: none if you stage to a side path first.
 
 ```bash
 # On kodiak: rsync a directory tree back to the host (read-only on source side)
-rsync -avHAX \
-  -e "ssh -i ~/.ssh/id_ed25519_tourbillon_<hostname>" \
+sudo rsync -avHAX \
+  -e "ssh -i /var/lib/tourbillon/.ssh/id_ed25519_tourbillon_<hostname>" \
   /kodiak00/backups-00/hosts/<hostname>/home/<user>/<dir>/ \
   <ssh_user>@<hostname>:/tmp/restore-<dir>/
 
@@ -73,15 +73,15 @@ rsync -avHAX \
 # overwriting newer files in place.
 ```
 
-Where `<ssh_user>` is `tourbillon` (multi-user mode) or the operator's user (single-user mode). The same key tourbillon uses for the sync works for the restore direction.
+Where `<ssh_user>` is `tourbillon` (multi-user mode) or the operator's user (single-user mode). The same key tourbillon uses for the sync works for the restore direction. It belongs to the `tourbillon` user, so run these with `sudo`.
 
 ### From a snapshot
 
 Same command, just point the source at the snapshot subdir:
 
 ```bash
-rsync -avHAX \
-  -e "ssh -i ~/.ssh/id_ed25519_tourbillon_<hostname>" \
+sudo rsync -avHAX \
+  -e "ssh -i /var/lib/tourbillon/.ssh/id_ed25519_tourbillon_<hostname>" \
   /kodiak00/backups-00/hosts/<hostname>/.zfs/snapshot/<snapname>/home/<user>/<dir>/ \
   <ssh_user>@<hostname>:/tmp/restore-<dir>/
 ```
@@ -96,18 +96,18 @@ Cost: hours (mostly hardware setup + transfer wall clock).
 
 1. Stand up new hardware; install OS; install packages.
 2. Re-run `bin/bootstrap-tourbillon-user.sh` on the new host (creates `tourbillon` + sudoers + temp password).
-3. Re-run `bin/bootstrap-from-kodiak.sh <hostname>` on kodiak. The per-host key on kodiak (`~/.ssh/id_ed25519_tourbillon_<hostname>`) was preserved across the host loss — same key, ssh-copy-id sees an empty `authorized_keys` and pushes it.
+3. Re-run `bin/bootstrap-from-kodiak.sh <hostname>` on kodiak. The per-host key on kodiak (`/var/lib/tourbillon/.ssh/id_ed25519_tourbillon_<hostname>`) was preserved across the host loss — same key, ssh-copy-id sees an empty `authorized_keys` and pushes it.
 4. On kodiak, rsync the mirror back to the new host. Reverse direction, same rsync flag profile:
 
    ```bash
    sudo rsync -avHAX --numeric-ids \
-     -e "ssh -i ~/.ssh/id_ed25519_tourbillon_<hostname>" \
+     -e "ssh -i /var/lib/tourbillon/.ssh/id_ed25519_tourbillon_<hostname>" \
      --rsync-path='sudo /usr/bin/rsync' \
      /kodiak00/backups-00/hosts/<hostname>/home/ \
      tourbillon@<hostname>:/home/
 
    sudo rsync -avHAX --numeric-ids \
-     -e "ssh -i ~/.ssh/id_ed25519_tourbillon_<hostname>" \
+     -e "ssh -i /var/lib/tourbillon/.ssh/id_ed25519_tourbillon_<hostname>" \
      --rsync-path='sudo /usr/bin/rsync' \
      /kodiak00/backups-00/hosts/<hostname>/etc/ \
      tourbillon@<hostname>:/etc/
@@ -127,11 +127,11 @@ Same shape, simpler because there's no service account:
 
 1. Fresh OS install. On macOS, also: install whatever apps make the machine yours (App Store + Brew + dmg installs). On Windows, install OpenSSH Server + cwRsync.
 2. Re-run `bin/bootstrap-from-kodiak-single-user.sh <hostname> <user>` to re-deploy the per-host key.
-3. rsync the mirror back. No sudo, no `--rsync-path` wrapper — the user reads their own home directly:
+3. rsync the mirror back. No `--rsync-path` wrapper (sudo here is only to read tourbillon's key) — the user reads their own home directly:
 
    ```bash
-   rsync -avHAX \
-     -e "ssh -i ~/.ssh/id_ed25519_tourbillon_<hostname>" \
+   sudo rsync -avHAX \
+     -e "ssh -i /var/lib/tourbillon/.ssh/id_ed25519_tourbillon_<hostname>" \
      /kodiak00/backups-00/hosts/<hostname>/Users/<user>/ \
      <user>@<hostname>:/Users/<user>/
    ```
@@ -156,7 +156,9 @@ For both modes: the restore *reverses* the rsync direction; everything else (the
 
 ---
 
-## Confidence-builder — annual test restore
+## Confidence-builder — test restore
+
+`tests/restore-drill.sh <host>` does this automatically every month for arrow-iii and pilatus. By hand:
 
 A backup you've never restored from is theoretical. Pick one host's mirror, restore a specific file to `/tmp/`, sha256 it, compare against the source. Five minutes, every year.
 

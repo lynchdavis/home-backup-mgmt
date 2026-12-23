@@ -16,7 +16,7 @@ Verification scripts that check the **backup system is healthy**, separate from 
 - **`bin/`** is for things the operator (or a setup process) runs to *do* something: invoke the CLI, bootstrap a host, apply a TrueNAS config.
 - **`tests/`** is for things that run on a schedule (or by hand before relying on the system) to *verify* something. Silent on success, alarms on failure. Cron-friendly.
 
-Add more here as the system grows. From `doc/GAPS.md`, candidates: capacity-trending alarm, stale-mirror detection (repos that disappeared from github), cron-mail-delivery verification.
+Add more here as the system grows. From `doc/GAPS.md`, candidates: stale-host alert, stale-mirror detection (repos that disappeared from github), cron-mail-delivery verification.
 
 ## Conventions
 

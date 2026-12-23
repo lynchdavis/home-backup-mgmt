@@ -6,7 +6,7 @@ are gone too. Companion to [SARATOGA_RESTORE.md](SARATOGA_RESTORE.md) and
 the first one to reach for.
 
 **Scope — what's actually up there** (see `doc/ADR-005-off-site-tier-idrive.md`
-and `doc/GAPS.md` §1.2 for the full history):
+and `doc/GAPS.md` §1.2):
 
 - `backups-00/saratoga/tank/**` (~1.95TB) — via the
   `backups-00/idrive-staging/*` ZFS-clone mirrors: every `tank/active/*` and
@@ -19,7 +19,9 @@ and `doc/GAPS.md` §1.2 for the full history):
   box incl. cyfir-tools) — since 2026-11-22.
 - `/kodiak00/data-00/{videos,archive}` (178GB) — real family footage +
   personal document archives.
-- `backups-00/hosts/*` (arrow-iii, pilatus, lynchmbp, ldavis-dev-01 — ~1TB).
+- `backups-00/hosts/{arrow-iii,pilatus,lynchmbp,ldavis-dev-01}` (~1TB).
+
+**Missing, not deliberate:** `hosts/kodiak` and `hosts/meridian` (GAPS §2.6).
 
 **Not up there, deliberately:** `backups-00/saratoga/media/*` (music/movies/
 tv/audiobooks — reproducible; `media/staging` too), `tank/timemachine` (not

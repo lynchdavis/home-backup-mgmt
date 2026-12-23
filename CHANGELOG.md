@@ -6,6 +6,19 @@ how-to lives in `PLAYBOOK.md`.
 
 Most-recent first.
 
+## 2026-12-22 (4)
+
+### Docs reviewed against the live systems (no code change, no release)
+
+- `GAPS.md` and `ROADMAP.md` cut down to current state and open work. Section
+  numbers in GAPS are unchanged. New: §2.6 (`hosts/kodiak` and `hosts/meridian`
+  are not in the iDrive backup set), §2.7 (no alert for long-offline hosts),
+  §2.8 (iDrive credentials missing from `CREDENTIALS.md`).
+- `PLAYBOOK.md`: snapshot times and names, pool creation on the RAID-10 LV, and
+  the outdated "no off-site", "no sanoid" and "no host backups" notes corrected.
+- Restore docs: current snapshot names, and tourbillon's real key path.
+- `doc/SESSION-PROMPT.md` removed; its open tasks are in `ROADMAP.md`.
+
 ## 2026-12-22 (3)
 
 ### v0.8.3: postinst rebuilds bin/.venv from empty, so pins take effect

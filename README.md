@@ -13,7 +13,7 @@ Backup-system playbook and configuration for the saratoga (TrueNAS NAS) → kodi
 - **[HOSTS_RESTORE.md](HOSTS_RESTORE.md)** — restore scenarios for the host-backup mirrors (multi-user linux + single-user Mac/Windows).
 - **[IDRIVE_RESTORE.md](IDRIVE_RESTORE.md)** — restoring from the off-site (cloud) tier — the last safety net, after saratoga and kodiak's local pool are both gone.
 - **[doc/GAPS.md](doc/GAPS.md)** — honest inventory of what this system doesn't do yet, tiered by severity. Living doc; review after major changes.
-- **[doc/ROADMAP.md](doc/ROADMAP.md)** — prioritized execution plan built from GAPS.md + the ADRs (bugs → Tier 1 → active threads → coverage gaps → backlog). Living doc; check items off as they land.
+- **[doc/ROADMAP.md](doc/ROADMAP.md)** — open work, in priority order. Remove items as they land.
 - **[CHANGELOG.md](CHANGELOG.md)** — pragmatic record of functional changes (what shipped, when, what to remove later).
 - `configs/` — JSON dumps of the live TrueNAS replication / snapshot / SSH configuration. Refresh with `bin/dump-saratoga-config.py`.
 - `configs/templates/` — JSON templates used to create new tasks via API.
@@ -25,5 +25,6 @@ Backup-system playbook and configuration for the saratoga (TrueNAS NAS) → kodi
 ## Status
 
 - **A1 — saratoga → kodiak DR backup**: operational. Daily replication via TrueNAS Replication Tasks (push), receiving on `backups-00/saratoga` ZFS pool on kodiak.
-- **A2 — client-host backups**: operational. rsync-over-SSH pull from arrow-iii + pilatus (linux, multi-user per ADR-002) and lynchmbp (mac, single-user per ADR-003). Every-30-min cron with per-host `schedule_when_up` (default 24h). See [PLAYBOOK § Onboarding a new host](PLAYBOOK.md#onboarding-a-new-host-a2) to add another.
+- **A2 — client-host backups**: operational. rsync-over-SSH pull from arrow-iii, pilatus, ldavis-dev-01 and meridian (linux, multi-user per ADR-002) and lynchmbp (mac, single-user per ADR-003), plus kodiak itself locally. Every-30-min cron with per-host `schedule_when_up` (default 24h). See [PLAYBOOK § Onboarding a new host](PLAYBOOK.md#onboarding-a-new-host-a2) to add another.
+- **A3 — off-site**: operational. Daily iDrive upload from kodiak (ADR-005); scope in [IDRIVE_RESTORE.md](IDRIVE_RESTORE.md).
 - **Dashboard**: Phase 1 (read-only) — see ADR-007. Phase 2 — see ADR-008: auth + per-host mail toggle done; ADR-010: manual "Back up now" per host (with a pinned snapshot) and repo "Sync now" done; schedule/retry/exclude editing still to come.
